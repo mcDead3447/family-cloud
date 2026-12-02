@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>family-cloud</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 20px; background: #f4f6f8; color: #222; }
+    .card { background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); margin-bottom: 20px; }
+    input, button { padding: 10px 14px; margin: 6px 0; border-radius: 8px; border: 1px solid #ccc; font-size: 15px; }
+    input { width: 100%; box-sizing: border-box; }
+    button { background: #0066cc; color: #fff; border: none; cursor: pointer; font-weight: 500; }
+    button:hover { background: #0052a3; }
+    button.secondary { background: #6c757d; }
+    .hidden { display: none; }
+    .file-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; }
+    .error { color: #d93025; margin-top: 8px; }
+  </style>
+</head>
+<body>
+
+  <!-- Блок авторизации / регистрации -->
+  <div id="auth-section" class="card">
+    <h2 id="auth-title">Вход в семейное облако</h2>
+    <input type="text" id="username" placeholder="Логин">
+    <input type="password" id="password" placeholder="Пароль">
+    <input type="text" id="invite" class="hidden" placeholder="Семейный инвайт-код">
+    <button onclick="submitAuth()" id="auth-btn">Войти</button>
+    <button class="secondary" onclick="toggleMode()" id="toggle-btn">Нет аккаунта? Регистрация</button>
+    <div id="auth-error" class="error"></div>
+  </div>
+
+  <!-- Блок облачного хранилища -->
+  <div id="cloud-section" class="hidden">
+    <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+      <div>Привет, <strong id="user-display"></strong>!</div>
+      <button class="secondary" onclick="logout()">Выйти</button>
+    </div>
+
+    <div class="card">
+      <h3>Загрузить файл</h3>
+      <input type="file" id="file-input">
+      <button onclick="uploadFile()">Загрузить в облако</button>
+      <div id="upload-status"></div>
+    </div>
+
+    <div class="card">
+      <h3>Мои файлы</h3>
+      <div id="files-list">Загрузка...</div>
+    </div>
+  </div>
+
+  <script src="index_script.js"></script>
+</body>
+</html>

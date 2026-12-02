@@ -1,0 +1,192 @@
+const express = require('express');
+const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
+const rateLimit = require('express-rate-limit');
+const argon2 = require('argon2');
+const jwt = require('jsonwebtoken');
+const multer = require('multer');
+const crypto = require('crypto');
+const path = require('path');
+const fs = require('fs');
+const { pool, initDB } = require('./db');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const STORAGE_DIR = process.env.STORAGE_DIR || '/storage';
+
+app.set('trust proxy', 1);
+
+// Заголовки безопасности
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(express.json());
+app.use(cookieParser());
+app.use(express.static(path.join(__dirname, '../public')));
+
+// Защита от перебора паролей (максимум 10 попыток за 15 минут)
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { error: 'Слишком много попыток входа. Попробуйте через 15 минут.' }
+});
+
+// Middleware проверки авторизации по HttpOnly Cookie
+function requireAuth(req, res, next) {
+  const token = req.cookies.auth_token;
+  if (!token) return res.status(401).json({ error: 'Требуется авторизация' });
+
+  try {
+    req.user = jwt.verify(token, process.env.JWT_SECRET);
+    next();
+  } catch {
+    res.clearCookie('auth_token');
+    return res.status(401).json({ error: 'Сессия истекла' });
+  }
+}
+
+// Настройка Multer для потокового сохранения файлов на диск под UUID-именами
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const userDir = path.join(STORAGE_DIR, `user_${req.user.id}`);
+    fs.mkdirSync(userDir, { recursive: true });
+    cb(null, userDir);
+  },
+  filename: (req, file, cb) => {
+    const fileId = crypto.randomUUID();
+    req.generatedFileId = fileId;
+    cb(null, `${fileId}.bin`);
+  }
+});
+const upload = multer({ storage });
+
+// 1. Регистрация (только по секретному коду)
+app.post('/api/register', authLimiter, async (req, res) => {
+  const { username, password, inviteCode } = req.body;
+
+  if (!username || !password || !inviteCode) {
+    return res.status(400).json({ error: 'Заполните все поля' });
+  }
+  if (inviteCode !== process.env.FAMILY_INVITE_CODE) {
+    return res.status(403).json({ error: 'Неверный семейный инвайт-код' });
+  }
+  if (password.length < 8) {
+    return res.status(400).json({ error: 'Пароль должен быть не менее 8 символов' });
+  }
+
+  try {
+    const hash = await argon2.hash(password);
+    const result = await pool.query(
+      'INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id, username',
+      [username.trim(), hash]
+    );
+    res.status(201).json({ message: 'Аккаунт создан', user: result.rows[0] });
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'Такой логин уже занят' });
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Ошибка сервера при регистрации' });
+  }
+});
+
+// 2. Вход в систему
+app.post('/api/login', authLimiter, async (req, res) => {
+  const { username, password } = req.body;
+
+  try {
+    const result = await pool.query('SELECT * FROM users WHERE username = $1', [username?.trim()]);
+    const user = result.rows[0];
+
+    if (!user || !(await argon2.verify(user.password_hash, password))) {
+      return res.status(401).json({ error: 'Неверный логин или пароль' });
+    }
+
+    const token = jwt.sign(
+      { id: user.id, username: user.username },
+      process.env.JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+
+    res.cookie('auth_token', token, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'strict',
+      maxAge: 7 * 24 * 60 * 60 * 1000
+    });
+
+    res.json({ message: 'Успешный вход', username: user.username });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Ошибка сервера при входе' });
+  }
+});
+
+// 3. Выход и проверка текущей сессии
+app.post('/api/logout', (req, res) => {
+  res.clearCookie('auth_token');
+  res.json({ message: 'Вы вышли из системы' });
+});
+
+app.get('/api/me', requireAuth, (req, res) => {
+  res.json({ id: req.user.id, username: req.user.username });
+});
+
+// 4. Загрузка файла
+app.post('/api/files/upload', requireAuth, upload.single('file'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Файл не выбран' });
+
+  const originalName = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
+
+  try {
+    await pool.query(
+      `INSERT INTO files (id, owner_id, original_name, storage_path, mime_type, size)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [req.generatedFileId, req.user.id, originalName, req.file.path, req.file.mimetype, req.file.size]
+    );
+    res.status(201).json({ message: 'Файл загружен' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Ошибка сохранения метаданных файла' });
+  }
+});
+
+// 5. Список файлов текущего пользователя
+app.get('/api/files', requireAuth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, original_name, size, created_at FROM files WHERE owner_id = $1 ORDER BY created_at DESC',
+      [req.user.id]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Ошибка получения списка файлов' });
+  }
+});
+
+// 6. Безопасное скачивание файла с проверкой владельца
+app.get('/api/files/:id/download', requireAuth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT * FROM files WHERE id = $1 AND owner_id = $2',
+      [req.params.id, req.user.id]
+    );
+    const file = result.rows[0];
+
+    if (!file || !fs.existsSync(file.storage_path)) {
+      return res.status(404).json({ error: 'Файл не найден или нет доступа' });
+    }
+
+    res.download(file.storage_path, file.original_name);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Ошибка при скачивании файла' });
+  }
+});
+
+// Запуск сервера после инициализации БД
+initDB().then(() => {
+  app.listen(PORT, () => console.log(`Family Cloud running on port ${PORT}`));
+}).catch(err => {
+  console.error('Failed to initialize database:', err);
+  process.exit(1);
+});
