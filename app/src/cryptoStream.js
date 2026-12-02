@@ -1,5 +1,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
+const path = require('path');
+const { Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 
 const ALGORITHM = 'aes-256-gcm';
@@ -14,7 +16,6 @@ function getMasterKey() {
   return Buffer.from(hexKey, 'hex');
 }
 
-// Кастомный движок для Multer: шифрует входящий поток при записи на диск
 class EncryptedDiskStorage {
   constructor(opts) {
     this.getDestination = opts.destination;
@@ -25,52 +26,46 @@ class EncryptedDiskStorage {
     this.getDestination(req, file, (err, destination) => {
       if (err) return cb(err);
 
-      this.getFilename(req, file, (err, filename) => {
+      this.getFilename(req, file, async (err, filename) => {
         if (err) return cb(err);
 
-        const finalPath = `${destination}/${filename}`;
-        const key = getMasterKey();
-        const iv = crypto.randomBytes(IV_LENGTH);
-        const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-        const outStream = fs.createWriteStream(finalPath);
-
+        const finalPath = path.join(destination, filename);
         let originalSize = 0;
 
-        // 1. Записываем IV (12 байт) в самое начало файла
-        outStream.write(iv);
+        try {
+          const key = getMasterKey();
+          const iv = crypto.randomBytes(IV_LENGTH);
+          const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
+          const outStream = fs.createWriteStream(finalPath);
 
-        // Считаем реальный размер исходного файла
-        file.stream.on('data', (chunk) => {
-          originalSize += chunk.length;
-        });
+          outStream.write(iv);
 
-        // 2. Пропускаем поток данных через AES-256-GCM и пишем на диск
-        file.stream.pipe(cipher).pipe(outStream, { end: false });
+          // Промежуточный поток для подсчета исходного размера файла
+          const sizeCounter = new Transform({
+            transform(chunk, encoding, callback) {
+              originalSize += chunk.length;
+              callback(null, chunk);
+            }
+          });
 
-        cipher.on('end', () => {
-          // 3. В самый конец файла дописываем Auth Tag (16 байт)
+          await pipeline(file.stream, sizeCounter, cipher, outStream, { end: false });
+
           const authTag = cipher.getAuthTag();
-          outStream.end(authTag);
-        });
+          await new Promise((resolve, reject) => {
+            outStream.end(authTag, (endErr) => (endErr ? reject(endErr) : resolve()));
+          });
 
-        outStream.on('finish', () => {
           cb(null, {
             destination,
             filename,
             path: finalPath,
             size: originalSize
           });
-        });
-
-        const onError = (streamErr) => {
-          outStream.destroy();
-          fs.unlink(finalPath, () => {}); // Удаляем битый файл при обрыве загрузки
+        } catch (streamErr) {
+          console.error('Ошибка потокового шифрования:', streamErr);
+          fs.unlink(finalPath, () => {});
           cb(streamErr);
-        };
-
-        file.stream.on('error', onError);
-        cipher.on('error', onError);
-        outStream.on('error', onError);
+        }
       });
     });
   }
@@ -80,7 +75,6 @@ class EncryptedDiskStorage {
   }
 }
 
-// Потоковая расшифровка файла в HTTP-ответ Express
 async function streamDecryptedFile(filePath, res) {
   const stat = await fs.promises.stat(filePath);
   if (stat.size < IV_LENGTH + AUTH_TAG_LENGTH) {
@@ -88,8 +82,6 @@ async function streamDecryptedFile(filePath, res) {
   }
 
   const key = getMasterKey();
-
-  // 1. Читаем первые 12 байт (IV) и последние 16 байт (Auth Tag)
   const fd = await fs.promises.open(filePath, 'r');
   const iv = Buffer.alloc(IV_LENGTH);
   const authTag = Buffer.alloc(AUTH_TAG_LENGTH);
@@ -101,17 +93,14 @@ async function streamDecryptedFile(filePath, res) {
     await fd.close();
   }
 
-  // 2. Настраиваем дешифратор
   const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
   decipher.setAuthTag(authTag);
 
-  // 3. Читаем только зашифрованное тело файла (между IV и Auth Tag)
   const encryptedStream = fs.createReadStream(filePath, {
     start: IV_LENGTH,
     end: stat.size - AUTH_TAG_LENGTH - 1
   });
 
-  // 4. Расшифровываем и отдаем
   await pipeline(encryptedStream, decipher, res);
 }
 
