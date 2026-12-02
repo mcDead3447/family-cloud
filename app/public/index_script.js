@@ -66,26 +66,51 @@ let isRegister = false;
       `).join('');
     }
 
-    async function uploadFile() {
-      const input = document.getElementById('file-input');
-      if (!input.files.length) return;
-      const formData = new FormData();
-      formData.append('file', input.files[0]);
+    async function loadFiles() {
+        const res = await fetch('/api/files');
+        const files = await res.json();
+        const list = document.getElementById('files-list');
+        const clearBtn = document.getElementById('clear-btn');
 
-      document.getElementById('upload-status').innerText = 'Загрузка...';
-      const res = await fetch('/api/files/upload', { method: 'POST', body: formData });
-      if (res.ok) {
-        document.getElementById('upload-status').innerText = 'Готово!';
-        input.value = '';
-        loadFiles();
-      } else {
-        document.getElementById('upload-status').innerText = 'Ошибка загрузки';
-      }
+        if (!files.length) {
+            list.innerHTML = '<p>Пока нет загруженных файлов</p>';
+            clearBtn.style.display = 'none';
+            return;
+        }
+
+        clearBtn.style.display = 'inline-block';
+        list.innerHTML = files.map(f => `
+        <div class="file-row">
+            <span>${f.original_name} (${(f.size / 1024 / 1024).toFixed(2)} МБ)</span>
+            <div style="display:flex; gap:8px;">
+                <a href="/api/files/${f.id}/download"><button>Скачать</button></a>
+                <button class="danger" onclick="deleteFile('${f.id}', '${f.original_name.replace(/'/g, "\\'")}')">Удалить</button>
+            </div>
+        </div>
+        `).join('');
+    }
+
+    async function deleteFile(id, name) {
+        if (!confirm(`Удалить файл «${name}»?`)) return;
+
+        const res = await fetch(`/api/files/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+            loadFiles();
+        } else {
+            alert('Не удалось удалить файл');
+        }
+    }
+
+    async function clearStorage() {
+        if (!confirm('Вы уверены, что хотите безвозвратно удалить ВСЕ свои файлы из облака?')) return;
+
+        const res = await fetch('/api/files', { method: 'DELETE' });
+        if (res.ok) {loadFiles();} else {alert('Ошибка при очистке хранилища');}
     }
 
     async function logout() {
-      await fetch('/api/logout', { method: 'POST' });
-      checkSession();
+        await fetch('/api/logout', { method: 'POST' });
+        checkSession();
     }
 
-    checkSession();
+checkSession();

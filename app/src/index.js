@@ -183,6 +183,55 @@ app.get('/api/files/:id/download', requireAuth, async (req, res) => {
   }
 });
 
+// 7. Удаление одного конкретного файла
+app.delete('/api/files/:id', requireAuth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT * FROM files WHERE id = $1 AND owner_id = $2',
+      [req.params.id, req.user.id]
+    );
+    const file = result.rows[0];
+
+    if (!file) {
+      return res.status(404).json({ error: 'Файл не найден или нет прав на удаление' });
+    }
+
+    if (fs.existsSync(file.storage_path)) {
+      await fs.promises.unlink(file.storage_path);
+    }
+
+    await pool.query('DELETE FROM files WHERE id = $1 AND owner_id = $2', [req.params.id, req.user.id]);
+
+    res.json({ message: 'Файл удален' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Ошибка при удалении файла' });
+  }
+});
+
+// 8. Полная очистка хранилища текущего пользователя
+app.delete('/api/files', requireAuth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT storage_path FROM files WHERE owner_id = $1',
+      [req.user.id]
+    );
+
+    for (const row of result.rows) {
+      if (fs.existsSync(row.storage_path)) {
+        await fs.promises.unlink(row.storage_path);
+      }
+    }
+
+    await pool.query('DELETE FROM files WHERE owner_id = $1', [req.user.id]);
+
+    res.json({ message: 'Хранилище полностью очищено' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Ошибка при очистке хранилища' });
+  }
+});
+
 // Запуск сервера после инициализации БД
 initDB().then(() => {
   app.listen(PORT, () => console.log(`Family Cloud running on port ${PORT}`));

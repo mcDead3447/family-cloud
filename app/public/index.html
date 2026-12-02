@@ -12,6 +12,8 @@
     button { background: #0066cc; color: #fff; border: none; cursor: pointer; font-weight: 500; }
     button:hover { background: #0052a3; }
     button.secondary { background: #6c757d; }
+    button.danger { background: #d93025; }
+    button.danger:hover { background: #b3241b; }
     .hidden { display: none; }
     .file-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; }
     .error { color: #d93025; margin-top: 8px; }
@@ -45,8 +47,11 @@
     </div>
 
     <div class="card">
-      <h3>Мои файлы</h3>
-      <div id="files-list">Загрузка...</div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px;">
+            <h3 style="margin:0;">Мои файлы</h3>
+            <button class="danger" onclick="clearStorage()" id="clear-btn" style="display:none;">Очистить хранилище</button>
+        </div>
+        <div id="files-list">Загрузка...</div>
     </div>
   </div>
 
