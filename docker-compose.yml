@@ -35,6 +35,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       FAMILY_INVITE_CODE: ${FAMILY_INVITE_CODE}
       STORAGE_DIR: /storage
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
     volumes:
       - ./storage:/storage
 

@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const { pool, initDB } = require('./db');
+const { EncryptedDiskStorage, streamDecryptedFile } = require('./cryptoStream');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -43,8 +44,8 @@ function requireAuth(req, res, next) {
   }
 }
 
-// Настройка Multer для потокового сохранения файлов на диск под UUID-именами
-const storage = multer.diskStorage({
+// Настройка Multer для потокового сохранения и шифровки файлов на диск
+const storage = new EncryptedDiskStorage({
   destination: (req, file, cb) => {
     const userDir = path.join(STORAGE_DIR, `user_${req.user.id}`);
     fs.mkdirSync(userDir, { recursive: true });
@@ -53,7 +54,7 @@ const storage = multer.diskStorage({
   filename: (req, file, cb) => {
     const fileId = crypto.randomUUID();
     req.generatedFileId = fileId;
-    cb(null, `${fileId}.bin`);
+    cb(null, `${fileId}.enc`);
   }
 });
 const upload = multer({ storage });
@@ -176,12 +177,20 @@ app.get('/api/files/:id/download', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Файл не найден или нет доступа' });
     }
 
-    res.download(file.storage_path, file.original_name);
+    const encodedName = encodeURIComponent(file.original_name);
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodedName}`);
+    res.setHeader('Content-Type', file.mime_type || 'application/octet-stream');
+    res.setHeader('Content-Length', file.size);
+
+    await streamDecryptedFile(file.storage_path, res);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Ошибка при скачивании файла' });
+    console.error('Ошибка при расшифровке/скачивании файла:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Ошибка целостности или расшифровки файла' });
+    }
   }
 });
+
 
 // 7. Удаление одного конкретного файла
 app.delete('/api/files/:id', requireAuth, async (req, res) => {
