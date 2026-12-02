@@ -127,9 +127,36 @@ app.post('/api/logout', (req, res) => {
   res.json({ message: 'Вы вышли из системы' });
 });
 
-app.get('/api/me', requireAuth, (req, res) => {
-  res.json({ id: req.user.id, username: req.user.username });
+app.get('/api/me', requireAuth, async (req, res) => {
+  try {
+    // Считаем объем файлов текущего пользователя
+    const myRes = await pool.query(
+      'SELECT COALESCE(SUM(size), 0) AS used FROM files WHERE owner_id = $1',
+      [req.user.id]
+    );
+    // Считаем объем файлов остальных пользователей
+    const othersRes = await pool.query(
+      'SELECT COALESCE(SUM(size), 0) AS used FROM files WHERE owner_id != $1',
+      [req.user.id]
+    );
+
+    // Получаем реальное свободное место на разделе диска в Linux
+    const diskStats = await fs.promises.statfs(STORAGE_DIR);
+    const freeSpace = Number(diskStats.bavail) * Number(diskStats.bsize);
+
+    res.json({
+      id: req.user.id,
+      username: req.user.username,
+      myUsed: Number(myRes.rows[0].used),
+      othersUsed: Number(othersRes.rows[0].used),
+      freeSpace
+    });
+  } catch (err) {
+    console.error('Ошибка получения статистики диска:', err);
+    res.status(500).json({ error: 'Ошибка получения данных о хранилище' });
+  }
 });
+
 
 // 4. Загрузка файла
 app.post('/api/files/upload', requireAuth, upload.single('file'), async (req, res) => {
