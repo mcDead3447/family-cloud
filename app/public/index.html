@@ -26,7 +26,7 @@
         <input type="password" id="password" placeholder="Пароль" autocomplete="current-password">
       </div>
       <div class="form-group">
-        <input type="text" id="invite" class="hidden" placeholder="Семейный инвайт-код">
+        <input type="text" id="invite" class="hidden" placeholder="Семейный инвайт-код" autocomplete="off">
       </div>
 
       <button class="full-width" onclick="submitAuth()" id="auth-btn">Войти</button>
@@ -34,7 +34,7 @@
       <div class="auth-switch">
         <button class="link-btn" onclick="toggleMode()" id="toggle-btn">Нет аккаунта? Регистрация</button>
       </div>
-      <div id="auth-error" class="message-box error"></div>
+      <div id="auth-error" class="message-box" role="status" aria-live="polite"></div>
     </div>
 
     <!-- Основной экран облака -->
@@ -75,17 +75,17 @@
         </div>
       </div>
 
-      <!-- Карточка загрузки (Drag & Drop + прогресс) -->
+      <!-- Карточка загрузки -->
       <div class="card">
         <input type="file" id="file-input" class="hidden">
-        <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <div class="drop-zone" id="drop-zone" role="button" tabindex="0" aria-label="Выбрать файл для загрузки">
           <div class="drop-icon">🔒</div>
           <div class="drop-title">Нажмите для выбора или перетащите файл сюда</div>
           <div class="drop-hint">Файл будет зашифрован при загрузке</div>
         </div>
 
         <div id="upload-progress-wrap" class="upload-progress-wrap hidden">
-          <div class="top-bar" style="font-size: 13px;">
+          <div class="top-bar upload-progress-heading">
             <span id="upload-status">Загрузка...</span>
             <strong id="upload-percent">0%</strong>
           </div>
@@ -101,9 +101,28 @@
           <h3>Мои файлы</h3>
           <button class="danger-outline hidden" onclick="clearStorage()" id="clear-btn">Очистить всё</button>
         </div>
-        <div id="files-list">Загрузка...</div>
+        <div id="files-list" aria-live="polite">Загрузка...</div>
       </div>
+    </div>
+  </div>
 
+  <!-- Окно предпросмотра -->
+  <div id="preview-modal" class="preview-modal hidden" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+    <div class="preview-dialog">
+      <div class="preview-header">
+        <div class="preview-heading">
+          <h2 id="preview-title">Предпросмотр</h2>
+          <div id="preview-subtitle" class="preview-subtitle"></div>
+        </div>
+        <div class="preview-header-actions">
+          <a id="preview-download" class="preview-download" href="#" download>Скачать</a>
+          <button type="button" class="preview-close" id="preview-close" aria-label="Закрыть предпросмотр">✕</button>
+        </div>
+      </div>
+      <div id="preview-content" class="preview-content">
+        <div class="preview-loading">Подготовка предпросмотра…</div>
+      </div>
+      <div id="preview-message" class="preview-message hidden" role="status"></div>
     </div>
   </div>
 

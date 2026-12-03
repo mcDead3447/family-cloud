@@ -228,36 +228,16 @@ app.get('/api/files', requireAuth, async (req, res) => {
   }
 });
 
-// 6. Безопасное скачивание файла с проверкой владельца
-app.get('/api/files/:id/download', requireAuth, async (req, res) => {
-  try {
-    const result = await pool.query(
-      'SELECT * FROM files WHERE id = $1 AND owner_id = $2',
-      [req.params.id, req.user.id]
-    );
-    const file = result.rows[0];
-
-    if (!file || !fs.existsSync(file.storage_path)) {
-      return res.status(404).json({ error: 'Файл не найден или нет доступа' });
-    }
-
-    const encodedName = encodeURIComponent(file.original_name);
-    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodedName}`);
-    res.setHeader('Content-Type', file.mime_type || 'application/octet-stream');
-    res.setHeader('Content-Length', file.size);
-
-    await streamDecryptedFile(file.storage_path, res);
-  } catch (err) {
-    console.error('Ошибка при расшифровке/скачивании файла:', err);
-    if (!res.headersSent) {
-      res.status(500).json({ error: 'Ошибка целостности или расшифровки файла' });
-    }
-  }
-});
-
-// 7. Предпросмотр файла
+// 6. Предпросмотр файла
 app.get('/api/files/:id/preview', requireAuth, async (req, res) => {
   try {
+    if (req.headers.range) {
+      return res
+        .status(416)
+        .set('Accept-Ranges', 'none')
+        .end();
+    }
+
     const result = await pool.query(
       'SELECT * FROM files WHERE id = $1 AND owner_id = $2',
       [req.params.id, req.user.id]
@@ -297,6 +277,33 @@ app.get('/api/files/:id/preview', requireAuth, async (req, res) => {
       });
     } else {
       res.destroy(err);
+    }
+  }
+});
+
+// 7. Безопасное скачивание файла с проверкой владельца
+app.get('/api/files/:id/download', requireAuth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT * FROM files WHERE id = $1 AND owner_id = $2',
+      [req.params.id, req.user.id]
+    );
+    const file = result.rows[0];
+
+    if (!file || !fs.existsSync(file.storage_path)) {
+      return res.status(404).json({ error: 'Файл не найден или нет доступа' });
+    }
+
+    const encodedName = encodeURIComponent(file.original_name);
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodedName}`);
+    res.setHeader('Content-Type', file.mime_type || 'application/octet-stream');
+    res.setHeader('Content-Length', file.size);
+
+    await streamDecryptedFile(file.storage_path, res);
+  } catch (err) {
+    console.error('Ошибка при расшифровке/скачивании файла:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Ошибка целостности или расшифровки файла' });
     }
   }
 });
