@@ -15,6 +15,43 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const STORAGE_DIR = process.env.STORAGE_DIR || '/storage';
 
+function getPreviewContentType(filename) {
+  const ext = path.extname(filename).toLowerCase();
+
+  const types = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.bmp': 'image/bmp',
+
+    '.pdf': 'application/pdf',
+
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+
+    '.mp3': 'audio/mpeg',
+    '.wav': 'audio/wav',
+    '.ogg': 'audio/ogg',
+    '.m4a': 'audio/mp4',
+
+    '.txt': 'text/plain; charset=utf-8',
+    '.md': 'text/plain; charset=utf-8',
+    '.json': 'text/plain; charset=utf-8',
+    '.xml': 'text/plain; charset=utf-8',
+    '.csv': 'text/plain; charset=utf-8',
+    '.log': 'text/plain; charset=utf-8',
+    '.js': 'text/plain; charset=utf-8',
+    '.css': 'text/plain; charset=utf-8',
+    '.html': 'text/plain; charset=utf-8',
+    '.htm': 'text/plain; charset=utf-8',
+    '.svg': 'text/plain; charset=utf-8'
+  };
+
+  return types[ext] || null;
+}
+
 app.set('trust proxy', 1);
 
 // Заголовки безопасности
@@ -218,8 +255,53 @@ app.get('/api/files/:id/download', requireAuth, async (req, res) => {
   }
 });
 
+// 7. Предпросмотр файла
+app.get('/api/files/:id/preview', requireAuth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT * FROM files WHERE id = $1 AND owner_id = $2',
+      [req.params.id, req.user.id]
+    );
 
-// 7. Удаление одного конкретного файла
+    const file = result.rows[0];
+
+    if (!file || !fs.existsSync(file.storage_path)) {
+      return res.status(404).json({
+        error: 'Файл не найден или нет доступа'
+      });
+    }
+
+    const contentType = getPreviewContentType(file.original_name);
+
+    if (!contentType) {
+      return res.status(415).json({
+        error: 'Предпросмотр этого формата пока не поддерживается'
+      });
+    }
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Length', file.size);
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Accept-Ranges', 'none');
+
+    await streamDecryptedFile(file.storage_path, res);
+
+  } catch (err) {
+    console.error('Ошибка предпросмотра файла:', err);
+
+    if (!res.headersSent) {
+      res.status(500).json({
+        error: 'Ошибка расшифровки файла'
+      });
+    } else {
+      res.destroy(err);
+    }
+  }
+});
+
+// 8. Удаление одного конкретного файла
 app.delete('/api/files/:id', requireAuth, async (req, res) => {
   try {
     const result = await pool.query(
@@ -245,7 +327,7 @@ app.delete('/api/files/:id', requireAuth, async (req, res) => {
   }
 });
 
-// 8. Полная очистка хранилища текущего пользователя
+// 9. Полная очистка хранилища текущего пользователя
 app.delete('/api/files', requireAuth, async (req, res) => {
   try {
     const result = await pool.query(
