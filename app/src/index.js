@@ -231,13 +231,6 @@ app.get('/api/files', requireAuth, async (req, res) => {
 // 6. Предпросмотр файла
 app.get('/api/files/:id/preview', requireAuth, async (req, res) => {
   try {
-    if (req.headers.range) {
-      return res
-        .status(416)
-        .set('Accept-Ranges', 'none')
-        .end();
-    }
-
     const result = await pool.query(
       'SELECT * FROM files WHERE id = $1 AND owner_id = $2',
       [req.params.id, req.user.id]
