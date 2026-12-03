@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f4f7fc">
   <title>Family Cloud — Домашнее облако</title>
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -11,6 +12,14 @@
 
     <!-- Экран входа и регистрации -->
     <div id="auth-section" class="card auth-card">
+      <div class="auth-top-actions">
+        <button type="button" class="theme-toggle" id="auth-theme-toggle"
+                onclick="toggleTheme()" aria-label="Переключить тему">
+          <span class="theme-icon">🌙</span>
+          <span class="theme-label">Тёмная тема</span>
+        </button>
+      </div>
+
       <div class="brand-header">
         <div class="brand-icon">☁️</div>
         <div>
@@ -26,13 +35,16 @@
         <input type="password" id="password" placeholder="Пароль" autocomplete="current-password">
       </div>
       <div class="form-group">
-        <input type="text" id="invite" class="hidden" placeholder="Семейный инвайт-код" autocomplete="off">
+        <input type="text" id="invite" class="hidden"
+               placeholder="Семейный инвайт-код" autocomplete="off">
       </div>
 
       <button class="full-width" onclick="submitAuth()" id="auth-btn">Войти</button>
 
       <div class="auth-switch">
-        <button class="link-btn" onclick="toggleMode()" id="toggle-btn">Нет аккаунта? Регистрация</button>
+        <button class="link-btn" onclick="toggleMode()" id="toggle-btn">
+          Нет аккаунта? Регистрация
+        </button>
       </div>
       <div id="auth-error" class="message-box" role="status" aria-live="polite"></div>
     </div>
@@ -40,20 +52,31 @@
     <!-- Основной экран облака -->
     <div id="cloud-section" class="hidden">
 
-      <!-- Карточка профиля и статистики диска -->
+      <!-- Профиль и статистика -->
       <div class="card">
         <div class="top-bar">
           <div class="user-badge">
             <div class="avatar" id="user-avatar">U</div>
             <div>
-              <div class="brand-title" style="font-size: 16px;">Family Cloud</div>
-              <div class="brand-subtitle">Пользователь: <strong id="user-display"></strong></div>
+              <div class="brand-title">Family Cloud</div>
+              <div class="brand-subtitle">
+                Пользователь: <strong id="user-display"></strong>
+              </div>
             </div>
           </div>
-          <button class="secondary" onclick="logout()">Выйти</button>
+
+          <div class="top-actions">
+            <button type="button" class="theme-toggle" id="cloud-theme-toggle"
+                    onclick="toggleTheme()" aria-label="Переключить тему">
+              <span class="theme-icon">🌙</span>
+              <span class="theme-label">Тёмная тема</span>
+            </button>
+            <button class="secondary" onclick="logout()">Выйти</button>
+          </div>
         </div>
 
         <div class="storage-section">
+          <div class="storage-heading">Использование хранилища</div>
           <div class="progress-track">
             <div class="progress-my" id="bar-my"></div>
             <div class="progress-others" id="bar-others"></div>
@@ -75,13 +98,19 @@
         </div>
       </div>
 
-      <!-- Карточка загрузки -->
+      <!-- Загрузка -->
       <div class="card">
+        <div class="section-intro">
+          <h3>Загрузка файлов</h3>
+          <p>Ваши файлы будут зашифрованы при загрузке</p>
+        </div>
+
         <input type="file" id="file-input" class="hidden">
-        <div class="drop-zone" id="drop-zone" role="button" tabindex="0" aria-label="Выбрать файл для загрузки">
+        <div class="drop-zone" id="drop-zone" role="button" tabindex="0"
+             aria-label="Выбрать файл для загрузки">
           <div class="drop-icon">🔒</div>
           <div class="drop-title">Нажмите для выбора или перетащите файл сюда</div>
-          <div class="drop-hint">Файл будет зашифрован при загрузке</div>
+          <div class="drop-hint">Безопасное семейное хранилище</div>
         </div>
 
         <div id="upload-progress-wrap" class="upload-progress-wrap hidden">
@@ -95,19 +124,25 @@
         </div>
       </div>
 
-      <!-- Карточка списка файлов -->
+      <!-- Список файлов -->
       <div class="card">
         <div class="section-header">
-          <h3>Мои файлы</h3>
-          <button class="danger-outline hidden" onclick="clearStorage()" id="clear-btn">Очистить всё</button>
+          <div>
+            <h3>Мои файлы</h3>
+            <p class="section-description">Файлы в вашем хранилище</p>
+          </div>
+          <button class="danger-outline hidden" onclick="clearStorage()" id="clear-btn">
+            Очистить всё
+          </button>
         </div>
         <div id="files-list" aria-live="polite">Загрузка...</div>
       </div>
     </div>
   </div>
 
-  <!-- Окно предпросмотра -->
-  <div id="preview-modal" class="preview-modal hidden" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+  <!-- Предпросмотр -->
+  <div id="preview-modal" class="preview-modal hidden"
+       role="dialog" aria-modal="true" aria-labelledby="preview-title">
     <div class="preview-dialog">
       <div class="preview-header">
         <div class="preview-heading">
@@ -116,7 +151,8 @@
         </div>
         <div class="preview-header-actions">
           <a id="preview-download" class="preview-download" href="#" download>Скачать</a>
-          <button type="button" class="preview-close" id="preview-close" aria-label="Закрыть предпросмотр">✕</button>
+          <button type="button" class="preview-close" id="preview-close"
+                  aria-label="Закрыть предпросмотр">✕</button>
         </div>
       </div>
       <div id="preview-content" class="preview-content">
